@@ -441,6 +441,9 @@ public class HlavneOkno : Form
                 case "obnov":
                     Nacitaj();
                     break;
+                case "msip":
+                    MicroSip(Str("cmd"));
+                    break;
                 case "mobil":
                     PrepniMobil();
                     break;
@@ -459,6 +462,44 @@ public class HlavneOkno : Form
             }
         }
         catch (Exception ex) { Program.Log("sprava " + ex.Message); }
+    }
+
+    // v13: ovládanie MicroSIP z CC – microsip.exe /answer | /hangupincoming | /hangupall
+    static string msipCesta = "";
+    void MicroSip(string cmd)
+    {
+        if (cmd != "answer" && cmd != "hangupincoming" && cmd != "hangupall") return;
+        try
+        {
+            string exe = msipCesta;
+            if (exe == "" || !File.Exists(exe))
+            {
+                exe = "";
+                foreach (var p in Process.GetProcessesByName("microsip"))
+                {
+                    try { var f = p.MainModule?.FileName; if (!string.IsNullOrEmpty(f) && File.Exists(f)) { exe = f; break; } } catch { }
+                }
+                if (exe == "")
+                {
+                    var kand = new[] {
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MicroSIP", "microsip.exe"),
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "MicroSIP", "microsip.exe"),
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "MicroSIP", "microsip.exe"),
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MicroSIP", "microsip.exe") };
+                    foreach (var k in kand) if (File.Exists(k)) { exe = k; break; }
+                }
+                msipCesta = exe;
+            }
+            if (exe == "")
+            {
+                Program.Log("msip: microsip.exe nenajdeny");
+                Balon("MicroSIP sa nenašiel", "Zdvihnite hovor priamo v MicroSIP.", ToolTipIcon.Warning);
+                return;
+            }
+            Program.Log("msip /" + cmd + " " + exe);
+            Process.Start(new ProcessStartInfo(exe, "/" + cmd) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) });
+        }
+        catch (Exception ex) { Program.Log("msip " + ex.Message); Balon("MicroSIP", "Nepodarilo sa: " + ex.Message, ToolTipIcon.Warning); }
     }
 
     void Balon(string nadpis, string text, ToolTipIcon ic)

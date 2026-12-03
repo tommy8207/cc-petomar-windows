@@ -8,6 +8,14 @@ static class Skript
 (function(){
  if(!window.chrome||!chrome.webview)return;
  var post=function(o){try{chrome.webview.postMessage(o)}catch(e){}};
+ // v13: most pre stránku CC – „Prijať“ pri internom hovore ovláda MicroSIP (príkaz /answer); zákaznícke hovory ostávajú cez server
+ if(!window.CCTel)window.CCTel={pc:true,
+  zapnuty:function(){return true},
+  zvoni:function(){try{var p=pickCall();return !!(p&&p.f==='int'&&!p.h.up)}catch(e){return false}},
+  vHovore:function(){return false},
+  prijat:function(){post({typ:'msip',cmd:'answer'})},
+  odmietnut:function(){post({typ:'msip',cmd:'hangupincoming'})},
+  zlozit:function(){post({typ:'msip',cmd:'hangupall'})}};
  var zvonil={},videne={},init=false,posl='',hkluc='';
  // v11: šípka na pravom okraji okna (1/3 zdola), 📱 = mobilný náhľad = schovať CC do lišty; pod ňou monitory 1, 2… = kam dať lištu
  var SVG_MON=function(n){return '<svg width="18" height="15" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="13" rx="2"></rect><path d="M8 19h8M12 15v4"></path><text x="12" y="11.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="Segoe UI,sans-serif">'+n+'</text></svg>'};
