@@ -63,7 +63,9 @@ static class Skript
    });
    init=true;
    var karta=!!(p||cb||window.IC);
-   var st=JSON.stringify({typ:'stav',ja:ME,meno:MENA[ME]||'',hovor:!!(h&&(f==='zvoni'||f==='hovor'||f==='hlaska'||f==='int')),karta:karta,st:(typeof opStav==='function'?opStav(ME):''),ms:(typeof msOpenCount==='function'?msOpenCount():0)});
+   // v14: zvoní (zákazník alebo kolega, ešte neprijaté) – program počas zvonenia skrýva okno MicroSIP
+   var zvn=!!(h&&(f==='zvoni'||f==='hlaska'||(f==='int'&&!h.up)));
+   var st=JSON.stringify({typ:'stav',ja:ME,meno:MENA[ME]||'',hovor:!!(h&&(f==='zvoni'||f==='hovor'||f==='hlaska'||f==='int')),karta:karta,zv:zvn,st:(typeof opStav==='function'?opStav(ME):''),ms:(typeof msOpenCount==='function'?msOpenCount():0)});
    if(st!==posl){posl=st;post(JSON.parse(st))}
   }catch(e){}
  }

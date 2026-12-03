@@ -452,6 +452,7 @@ public class HlavneOkno : Form
                     break;
                 case "stav":
                     Hovor = Bool("hovor");
+                    MsZvonenie(Bool("zv"));
                     int ms = r.TryGetProperty("ms", out var mv) && mv.ValueKind == JsonValueKind.Number ? mv.GetInt32() : 0;
                     lista.Nastav(Str("st"), ms);
                     var ja = Str("meno");
@@ -462,6 +463,28 @@ public class HlavneOkno : Form
             }
         }
         catch (Exception ex) { Program.Log("sprava " + ex.Message); }
+    }
+
+    // v14: kým v CC zvoní hovor, okná MicroSIP, ktoré pri zvonení vyskočili, sa skryjú (hovor sa prijíma v CC).
+    // Okná, ktoré boli viditeľné už pred zvonením, ostanú; ak MicroSIP vytiahol minimalizované hlavné okno, znova sa minimalizuje.
+    readonly System.Windows.Forms.Timer tmrMs = new() { Interval = 200 };
+    HashSet<IntPtr> msPred = new(), msMin = new();
+    bool msZvoni; DateTime msDo;
+    void MsZvonenie(bool zv)
+    {
+        if (zv && !msZvoni)
+        {
+            msPred = Win.MsOkna(out msMin);
+            if (!tmrMs.Enabled) { tmrMs.Tick -= MsTick; tmrMs.Tick += MsTick; tmrMs.Start(); }
+            Program.Log("msip skryvam okna pocas zvonenia");
+        }
+        if (!zv && msZvoni) msDo = DateTime.Now.AddSeconds(3);
+        msZvoni = zv;
+    }
+    void MsTick(object s, EventArgs e)
+    {
+        try { Win.SkryMs(msPred, msMin); } catch { }
+        if (!msZvoni && DateTime.Now > msDo) tmrMs.Stop();
     }
 
     // v13: ovládanie MicroSIP z CC – microsip.exe /answer | /hangupincoming | /hangupall
@@ -601,6 +624,37 @@ static class Win
     struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
 
     public static IntPtr Popredie() => GetForegroundWindow();
+
+    // v14: okná procesu microsip.exe
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] static extern uint ProcId(IntPtr h, out uint pid);
+    static List<IntPtr> MsVsetky()
+    {
+        var pids = new HashSet<uint>();
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("microsip")) { pids.Add((uint)p.Id); p.Dispose(); }
+        var L = new List<IntPtr>();
+        if (pids.Count == 0) return L;
+        EnumWindows((h, l) => { ProcId(h, out var pid); if (pids.Contains(pid)) L.Add(h); return true; }, IntPtr.Zero);
+        return L;
+    }
+    public static HashSet<IntPtr> MsOkna(out HashSet<IntPtr> min)
+    {
+        var vid = new HashSet<IntPtr>(); min = new HashSet<IntPtr>();
+        foreach (var h in MsVsetky()) { if (!IsWindowVisible(h)) continue; if (IsIconic(h)) min.Add(h); else vid.Add(h); }
+        return vid;
+    }
+    public static void SkryMs(HashSet<IntPtr> pred, HashSet<IntPtr> min)
+    {
+        foreach (var h in MsVsetky())
+        {
+            if (!IsWindowVisible(h) || pred.Contains(h)) continue;
+            if (min.Contains(h)) { if (!IsIconic(h)) ShowWindow(h, 6); } // SW_MINIMIZE
+            else ShowWindow(h, 0); // SW_HIDE
+        }
+    }
 
     public static void DoPopredia(IntPtr h)
     {
