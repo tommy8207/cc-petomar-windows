@@ -7,7 +7,7 @@ namespace CCPetomar;
 // Úzka lišta CC na pravom okraji obrazovky (stále navrchu). Klik = vysunúť pás CC.
 public class Lista : Form
 {
-    public Action Klik;
+    public Action Klik, KlikPlne;
     Color bodka = Color.FromArgb(154, 170, 180);
     int zmeskane;
     readonly Icon ikona;
@@ -26,8 +26,8 @@ public class Lista : Form
         Cursor = Cursors.Hand;
         Size = new Size(LogicalToDeviceUnits(30), LogicalToDeviceUnits(250)); // v15: užšia lišta (predtým 46 × 290)
         try { ikona = Icon.ExtractAssociatedIcon(Environment.ProcessPath); } catch { }
-        tip.SetToolTip(this, "CC Petomar – klik = otvoriť");
-        MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Klik?.Invoke(); };
+        tip.SetToolTip(this, "CC Petomar – klik = otvoriť na polovicu, ⛶ = celé okno");
+        MouseClick += (s, e) => { if (e.Button != MouseButtons.Left) return; if (VPlne(e.Y)) KlikPlne?.Invoke(); else Klik?.Invoke(); };
     }
 
     protected override CreateParams CreateParams
@@ -89,6 +89,10 @@ public class Lista : Form
         catch (Exception e) { Program.Log("lista " + e.Message); }
     }
 
+    // v17: pole ⛶ (celé okno) nad šípkou ‹ v spodnej časti lišty
+    Rectangle PlneRect() { int s = LogicalToDeviceUnits(18); return new Rectangle((Width - s) / 2 + LogicalToDeviceUnits(1), Height - LogicalToDeviceUnits(62), s, s); }
+    bool VPlne(int y) { var r = PlneRect(); return y >= r.Top - LogicalToDeviceUnits(6) && y <= r.Bottom + LogicalToDeviceUnits(5); }
+
     public void Nastav(string stav, int ms)
     {
         var c = stav == "voľný" ? Color.FromArgb(74, 222, 128)
@@ -97,7 +101,7 @@ public class Lista : Form
               : Color.FromArgb(154, 170, 180);
         if (c == bodka && ms == zmeskane) return;
         bodka = c; zmeskane = ms;
-        tip.SetToolTip(this, "CC Petomar · " + (stav == "" ? "" : stav) + (ms > 0 ? " · zmeškané: " + ms : "") + " – klik = otvoriť");
+        tip.SetToolTip(this, "CC Petomar · " + (stav == "" ? "" : stav) + (ms > 0 ? " · zmeškané: " + ms : "") + " – klik = polovica, ⛶ = celé okno");
         Vykresli();
     }
 
@@ -126,7 +130,7 @@ public class Lista : Form
             using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString(zmeskane > 99 ? "99" : zmeskane.ToString(), f, Brushes.White, rc, sf);
         }
         // malé logo Petomar – otočené zdola nahor
-        int lh = LogicalToDeviceUnits(100), lt = LogicalToDeviceUnits(100);
+        int lh = LogicalToDeviceUnits(84), lt = LogicalToDeviceUnits(96);
         if (logo != null)
         {
             float dlz = lh, hr = Math.Min(w - 8 * u, dlz * logo.Height / logo.Width);
@@ -137,6 +141,15 @@ public class Lista : Form
             g.RotateTransform(-90);
             g.DrawImage(logo, -dlz / 2, -hr / 2, dlz, hr);
             g.Restore(st);
+        }
+        // ⛶ celé okno – štyri rohy
+        {
+            var pr = PlneRect(); int k = LogicalToDeviceUnits(6);
+            using var pp = new Pen(Color.FromArgb(200, 214, 222), 1.8f * u) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLines(pp, new[] { new Point(pr.Left, pr.Top + k), new Point(pr.Left, pr.Top), new Point(pr.Left + k, pr.Top) });
+            g.DrawLines(pp, new[] { new Point(pr.Right - k, pr.Top), new Point(pr.Right, pr.Top), new Point(pr.Right, pr.Top + k) });
+            g.DrawLines(pp, new[] { new Point(pr.Left, pr.Bottom - k), new Point(pr.Left, pr.Bottom), new Point(pr.Left + k, pr.Bottom) });
+            g.DrawLines(pp, new[] { new Point(pr.Right - k, pr.Bottom), new Point(pr.Right, pr.Bottom), new Point(pr.Right, pr.Bottom - k) });
         }
         using var f2 = new Font("Segoe UI", 12f, FontStyle.Bold);
         using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) using (var sb = new SolidBrush(Color.FromArgb(43, 191, 193))) g.DrawString("‹", f2, sb, new RectangleF(0, Height - LogicalToDeviceUnits(32), w, LogicalToDeviceUnits(26)), sf);

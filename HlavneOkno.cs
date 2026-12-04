@@ -49,6 +49,7 @@ public class HlavneOkno : Form
         Controls.Add(wv);
 
         lista.Klik = () => DoPasu(false);
+        lista.KlikPlne = () => DoPlna();   // v17: tlačidlo ⛶ na lište = celé okno
 
         // ikona pri hodinách
         tray.Icon = Icon ?? SystemIcons.Application;
@@ -292,6 +293,9 @@ public class HlavneOkno : Form
         Action ukaz = () =>
         {
             Show();
+            // v17: okno skryté ako maximalizované sa pri Show() vracalo maximalizované → po zobrazení vynútiť cieľový rozmer
+            if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+            if (Bounds != ciel) Bounds = ciel;
             Win.DoPopredia(Handle); Activate();
             koniec?.Invoke();
             Hotovo();
