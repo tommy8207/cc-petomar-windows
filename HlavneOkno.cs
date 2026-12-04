@@ -18,6 +18,7 @@ public class HlavneOkno : Form
     readonly WebView2 wv = new() { Dock = DockStyle.Fill };
     readonly NotifyIcon tray = new();
     readonly Lista lista = new();
+    readonly SpravaPanel sprPanel = new();   // v19: správa vysunutá z lišty
     readonly System.Windows.Forms.Timer tmrSpat = new() { Interval = 10000 };
     readonly System.Windows.Forms.Timer tmrTop = new() { Interval = 4000 };
     readonly System.Windows.Forms.Timer tmrAkt = new() { Interval = 60 * 1000 }; // nová verzia programu – kontrola každú minútu
@@ -49,6 +50,7 @@ public class HlavneOkno : Form
         Controls.Add(wv);
 
         lista.Klik = () => DoPasu(false);
+        sprPanel.Otvor = () => DoPasu(false);
 
         // ikona pri hodinách
         tray.Icon = Icon ?? SystemIcons.Application;
@@ -126,7 +128,7 @@ public class HlavneOkno : Form
     void Premiestni()
     {
         var wa = WA;
-        if (rezim == Rezim.Lista && lista.Visible) lista.Umiestni(wa, false);
+        if (rezim == Rezim.Lista && lista.Visible) { lista.Umiestni(wa, false); if (sprPanel.Visible) sprPanel.Umiestni(lista.Bounds, wa); }
         if (rezim == Rezim.Pas && !animuje) { if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal; Bounds = PasRect; }
         PosliMonitory();
     }
@@ -314,8 +316,30 @@ public class HlavneOkno : Form
         ukaz();
     }
 
+    void UkazSpravu(string kto, string text)
+    {
+        try
+        {
+            sprPanel.Pridaj(kto, text);
+            var wa = WA; var lr = lista.Visible ? lista.Bounds : ListaRect(wa);
+            bool bol = sprPanel.Visible;
+            sprPanel.Umiestni(lr, wa);
+            if (!bol)
+            {
+                int ciel = sprPanel.Left;
+                sprPanel.Left = wa.Right;
+                sprPanel.Show();
+                sprPanel.TopMost = true;
+                Posun(sprPanel, wa.Right, ciel, 260, null);
+            }
+            else sprPanel.TopMost = true;
+        }
+        catch (Exception e) { Program.Log("sprava panel " + e.Message); }
+    }
+
     void DoPasu(bool auto)
     {
+        if (sprPanel.Visible) sprPanel.Zavri();
         if (auto) NaVrch();
         if (animuje) { dalsi = () => DoPasu(auto); return; }
         if (rezim == Rezim.Pas)
@@ -342,6 +366,7 @@ public class HlavneOkno : Form
 
     void DoPlna()
     {
+        if (sprPanel.Visible) sprPanel.Zavri();
         if (animuje) { dalsi = DoPlna; return; }
         if (rezim == Rezim.Lista)
         {
@@ -465,8 +490,8 @@ public class HlavneOkno : Form
                     break;
                 case "sprava":
                     Program.Log("sprava od " + Str("od"));
-                    Balon("Správa od: " + Str("od"), Str("text"), ToolTipIcon.Info);
-                    Blikaj();
+                    // v19: bez bubliny Windows; pri zasunutej CC sa správa vysunie z lišty (pri rozbalenej ju ukáže CC)
+                    if (rezim == Rezim.Lista || !Visible) UkazSpravu(Str("od"), Str("text"));
                     break;
                 case "lista":
                     DoListy();
@@ -480,8 +505,8 @@ public class HlavneOkno : Form
                 case "mobil":
                     PrepniMobil();
                     break;
-                case "plne": // v18: tlačidlo celé okno / polovica na pravom okraji CC
-                    if (rezim == Rezim.Plne) DoPasu(false); else DoPlna();
+                case "plne": // v18: tlačidlo celé okno / polovica na pravom okraji CC (v19: celé okno = vždy maximalizované)
+                    if (rezim == Rezim.Plne) DoPasu(false); else { plneMax = true; DoPlna(); }
                     break;
                 case "monitor":
                     if (r.TryGetProperty("i", out var mi) && mi.ValueKind == JsonValueKind.Number) ZvolMonitor(mi.GetInt32());
@@ -609,7 +634,7 @@ public class HlavneOkno : Form
     public void Ukonci()
     {
         koniec = true;
-        try { tray.Visible = false; lista.Close(); } catch { }
+        try { tray.Visible = false; lista.Close(); sprPanel.Close(); } catch { }
         Close();
         Application.Exit();
     }
