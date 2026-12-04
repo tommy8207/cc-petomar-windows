@@ -49,7 +49,6 @@ public class HlavneOkno : Form
         Controls.Add(wv);
 
         lista.Klik = () => DoPasu(false);
-        lista.KlikPlne = () => DoPlna();   // v17: tlačidlo ⛶ na lište = celé okno
 
         // ikona pri hodinách
         tray.Icon = Icon ?? SystemIcons.Application;
@@ -152,6 +151,7 @@ public class HlavneOkno : Form
         if (rezim == Rezim.Pas && !animuje && WindowState == FormWindowState.Maximized)
         {
             rezim = Rezim.Plne; plneMax = true; TopMost = false;
+            PosliMonitory();
             Program.Log("pas maximalizovany -> cele okno");
         }
     }
@@ -182,7 +182,7 @@ public class HlavneOkno : Form
             int akt = Array.FindIndex(M, x => x.DeviceName == c.DeviceName) + 1;
             var opis = string.Join("; ", M.Select(x => x.DeviceName + " " + x.Bounds.Width + "x" + x.Bounds.Height + (x.Primary ? " hlavny" : "")));
             if (opis != monLog) { monLog = opis; Program.Log("monitory (" + M.Length + "): " + opis); }
-            wv.CoreWebView2?.ExecuteScriptAsync("window.__ccMon={n:" + M.Length + ",akt:" + akt + ",mob:" + (Program.Nast.Mobil ? "true" : "false") + "}");
+            wv.CoreWebView2?.ExecuteScriptAsync("window.__ccMon={n:" + M.Length + ",akt:" + akt + ",mob:" + (Program.Nast.Mobil ? "true" : "false") + ",plne:" + (rezim == Rezim.Plne ? "true" : "false") + "}");
         }
         catch { }
     }
@@ -237,6 +237,7 @@ public class HlavneOkno : Form
     void Hotovo()
     {
         animuje = false;
+        PosliMonitory();
         var d = dalsi; dalsi = null; d?.Invoke();
     }
 
@@ -330,6 +331,7 @@ public class HlavneOkno : Form
             ZapamatajPlne();
             WindowState = FormWindowState.Normal;
             Bounds = PasRect; TopMost = true; rezim = Rezim.Pas;
+            PosliMonitory();
             if (!Visible) Show();
             Win.DoPopredia(Handle); Activate();
             return;
@@ -355,6 +357,7 @@ public class HlavneOkno : Form
             Bounds = PlneRect();
             if (plneMax) WindowState = FormWindowState.Maximized;
             rezim = Rezim.Plne;
+            PosliMonitory();
         }
         if (!Visible) Show();
         Win.DoPopredia(Handle); Activate();
@@ -476,6 +479,9 @@ public class HlavneOkno : Form
                     break;
                 case "mobil":
                     PrepniMobil();
+                    break;
+                case "plne": // v18: tlačidlo celé okno / polovica na pravom okraji CC
+                    if (rezim == Rezim.Plne) DoPasu(false); else DoPlna();
                     break;
                 case "monitor":
                     if (r.TryGetProperty("i", out var mi) && mi.ValueKind == JsonValueKind.Number) ZvolMonitor(mi.GetInt32());

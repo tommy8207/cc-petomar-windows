@@ -17,7 +17,7 @@ static class Skript
   odmietnut:function(){post({typ:'msip',cmd:'hangupincoming'})},
   zlozit:function(){post({typ:'msip',cmd:'hangupall'})}};
  var zvonil={},videne={},init=false,posl='',hkluc='';
- // v11: šípka na pravom okraji okna (1/3 zdola), 📱 = mobilný náhľad = schovať CC do lišty; pod ňou monitory 1, 2… = kam dať lištu
+ // v11/v18: panel na pravom okraji okna (spodok 1/3 zdola): monitory 1, 2…, 📱 mobilný náhľad, ↻ obnoviť, ⤢ celé okno, dole šípka = schovať do lišty
  var SVG_MON=function(n){return '<svg width="18" height="15" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="13" rx="2"></rect><path d="M8 19h8M12 15v4"></path><text x="12" y="11.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor" stroke="none" font-family="Segoe UI,sans-serif">'+n+'</text></svg>'};
  function ltab(){
   var t=document.getElementById('ccTab');
@@ -25,16 +25,21 @@ static class Skript
   if(!t){
    t=document.createElement('div');t.id='ccTab';
    t.style.cssText='position:fixed;right:0;bottom:33vh;z-index:45;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 3px;background:var(--surface);border:1px solid var(--line);border-right:none;border-radius:12px 0 0 12px;box-shadow:var(--shadow)';
-   t.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;if(b.dataset.m)post({typ:'monitor',i:Number(b.dataset.m)});else if(b.dataset.v)post({typ:'mobil'});else if(b.dataset.r)post({typ:'obnov'});else post({typ:'lista'})});
+   t.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;if(b.dataset.m)post({typ:'monitor',i:Number(b.dataset.m)});else if(b.dataset.v)post({typ:'mobil'});else if(b.dataset.r)post({typ:'obnov'});else if(b.dataset.f)post({typ:'plne'});else post({typ:'lista'})});
    document.body.appendChild(t);
   }
   t.style.display='flex';
-  var M=window.__ccMon||{n:1,akt:1,mob:false},k=M.n+'|'+M.akt+'|'+M.mob;if(t._k===k)return;t._k=k;
+  var M=window.__ccMon||{n:1,akt:1,mob:false,plne:false},k=M.n+'|'+M.akt+'|'+M.mob+'|'+M.plne;if(t._k===k)return;t._k=k;
   var bs='display:flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--surface2);cursor:pointer;padding:0;';
-  var h='<button type="button" title="Schovať CC do bočnej lišty" aria-label="Schovať do lišty" style="'+bs+'width:24px;height:38px;border-radius:9px;color:var(--accent);border-color:var(--accent)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"></path></svg></button>';
+  // v18: šípka (schovať do lišty) je dole – na úrovni, kde bol ↻; nové ikony pribúdajú nad ňu
+  var sip='<button type="button" title="Schovať CC do bočnej lišty" aria-label="Schovať do lišty" style="'+bs+'width:24px;height:38px;border-radius:9px;color:var(--accent);border-color:var(--accent)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"></path></svg></button>';
+  var h='';
   if(M.n>1)for(var i=1;i<=M.n;i++){var on=i===M.akt;h+='<button type="button" data-m="'+i+'" aria-pressed="'+on+'" title="Lišta na monitore '+i+(on?' (teraz)':'')+'" style="'+bs+'width:24px;height:24px;border-radius:7px;'+(on?'background:var(--accent);color:var(--accentInk);border-color:var(--accent)':'color:var(--muted)')+'">'+SVG_MON(i)+'</button>'}
   h+='<button type="button" data-v="1" aria-pressed="'+!!M.mob+'" title="'+(M.mob?'Späť na zobrazenie pre počítač':'Mobilný náhľad – CC v šírke telefónu')+'" style="'+bs+'width:24px;height:26px;border-radius:7px;margin-top:2px;'+(M.mob?'background:var(--accent);color:var(--accentInk);border-color:var(--accent)':'color:var(--muted)')+'">'+(M.mob?'<svg width="15" height="14" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="13" rx="2"></rect><path d="M8 19h8M12 15v4"></path></svg>':'<svg width="12" height="16" viewBox="0 0 14 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="19" rx="2.5"></rect><path d="M5.5 17.5h3"></path></svg>')+'</button>';
   h+='<button type="button" data-r="1" title="Obnoviť stránku CC" aria-label="Obnoviť stránku" style="'+bs+'width:24px;height:24px;border-radius:7px;margin-top:2px;color:var(--muted)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><path d="M21 3v5h-5"></path></svg></button>';
+  // v18: celé okno ↔ polovica
+  h+='<button type="button" data-f="1" aria-pressed="'+!!M.plne+'" title="'+(M.plne?'Späť na polovicu obrazovky':'Celé okno')+'" aria-label="'+(M.plne?'Polovica obrazovky':'Celé okno')+'" style="'+bs+'width:24px;height:24px;border-radius:7px;margin-top:2px;color:var(--muted)">'+(M.plne?'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"></path></svg>':'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path></svg>')+'</button>';
+  h+='<div style="margin-top:4px"></div>'+sip;
   t.innerHTML=h;
  }
  setInterval(ltab,500);
