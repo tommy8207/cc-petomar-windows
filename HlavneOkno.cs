@@ -127,15 +127,39 @@ public class HlavneOkno : Form
     {
         var wa = WA;
         if (rezim == Rezim.Lista && lista.Visible) lista.Umiestni(wa, false);
-        if (rezim == Rezim.Pas && !animuje) Bounds = PasRect;
+        if (rezim == Rezim.Pas && !animuje) { if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal; Bounds = PasRect; }
         PosliMonitory();
+    }
+
+    // v16: celé okno na zvolený monitor (aj maximalizované)
+    void PlneNaMonitor()
+    {
+        var wa = WA; bool max = WindowState == FormWindowState.Maximized;
+        if (Screen.FromHandle(Handle).DeviceName == CielScreen().DeviceName) return;
+        WindowState = FormWindowState.Normal;
+        var b = Bounds; int w = Math.Min(b.Width, wa.Width), h = Math.Min(b.Height, wa.Height);
+        Bounds = new Rectangle(wa.X + Math.Max(0, (wa.Width - w) / 2), wa.Y + Math.Max(0, (wa.Height - h) / 2), w, h);
+        if (max) WindowState = FormWindowState.Maximized;
+        plne = Bounds;
+    }
+
+    // v16: okno v páse maximalizované inak než tlačidlom (pretiahnutie k hornému okraju, Win+↑) → prepnúť na celé okno,
+    // aby ďalší klik na lištu / výber monitora vrátil pás (predtým ostalo maximalizované a monitory nefungovali)
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (rezim == Rezim.Pas && !animuje && WindowState == FormWindowState.Maximized)
+        {
+            rezim = Rezim.Plne; plneMax = true; TopMost = false;
+            Program.Log("pas maximalizovany -> cele okno");
+        }
     }
 
     void PrepniMobil()
     {
         Program.Nast.Mobil = !Program.Nast.Mobil; Program.Nast.Uloz();
         miMob.Checked = Program.Nast.Mobil;
-        if (rezim == Rezim.Pas && !animuje) Bounds = PasRect;
+        if (rezim == Rezim.Pas && !animuje) { if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal; Bounds = PasRect; }
         else if (rezim != Rezim.Pas) DoPasu(false);
         PosliMonitory();
     }
@@ -145,6 +169,7 @@ public class HlavneOkno : Form
         var M = Monitory();
         if (i < 1 || i > M.Length) return;
         Program.Nast.Monitor = M[i - 1].DeviceName; Program.Nast.Uloz();
+        if (rezim == Rezim.Plne && !animuje) PlneNaMonitor();
         Premiestni();
     }
 
@@ -290,6 +315,7 @@ public class HlavneOkno : Form
         if (animuje) { dalsi = () => DoPasu(auto); return; }
         if (rezim == Rezim.Pas)
         {
+            if (!animuje && (WindowState != FormWindowState.Normal || Bounds != PasRect)) { WindowState = FormWindowState.Normal; Bounds = PasRect; }
             if (!Visible) Show();
             TopMost = true; Win.DoPopredia(Handle); Activate();
             return;

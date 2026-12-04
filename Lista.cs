@@ -1,4 +1,6 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 
 namespace CCPetomar;
 
@@ -11,7 +13,7 @@ public class Lista : Form
     readonly Icon ikona;
     readonly ToolTip tip = new();
     Image logo;
-    public Image Logo { set { logo = value; Invalidate(); } }
+    public Image Logo { set { logo = value; Vykresli(); } }
 
     public Lista()
     {
@@ -30,22 +32,61 @@ public class Lista : Form
 
     protected override CreateParams CreateParams
     {
-        get { var p = base.CreateParams; p.ExStyle |= 0x80 | 0x08000000; return p; } // TOOLWINDOW | NOACTIVATE
+        get { var p = base.CreateParams; p.ExStyle |= 0x80 | 0x08000000 | 0x80000; return p; } // TOOLWINDOW | NOACTIVATE | LAYERED (v16: vyhladené okraje)
     }
     protected override bool ShowWithoutActivation => true;
 
-    protected override void OnSizeChanged(EventArgs e)
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Vykresli(); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Vykresli(); }
+    protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) Vykresli(); }
+
+    // v16: lišta sa kreslí do 32-bit obrázka s priehľadnosťou (vyhladené zaoblené okraje) a zobrazí cez UpdateLayeredWindow
+    [StructLayout(LayoutKind.Sequential)] struct PT { public int x, y; public PT(int a, int b) { x = a; y = b; } }
+    [StructLayout(LayoutKind.Sequential)] struct SZ { public int cx, cy; public SZ(int a, int b) { cx = a; cy = b; } }
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte op, flags, alpha, fmt; }
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, IntPtr pDst, ref SZ sz, IntPtr src, ref PT pSrc, int key, ref BLEND b, int fl);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+
+    void Vykresli()
     {
-        base.OnSizeChanged(e);
-        int r = LogicalToDeviceUnits(10);
-        using var g = new GraphicsPath();
-        g.AddArc(0, 0, r * 2, r * 2, 180, 90);
-        g.AddLine(r, 0, Width, 0);
-        g.AddLine(Width, 0, Width, Height);
-        g.AddLine(Width, Height, r, Height);
-        g.AddArc(0, Height - r * 2, r * 2, r * 2, 90, 90);
-        g.CloseFigure();
-        Region = new Region(g);
+        if (!IsHandleCreated || Width <= 0 || Height <= 0) return;
+        try
+        {
+            using var bmp = new Bitmap(Width, Height, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.Transparent);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                float r = LogicalToDeviceUnits(10);
+                using (var gp = new GraphicsPath())
+                {
+                    gp.AddArc(0, 0, r * 2, r * 2, 180, 90);
+                    gp.AddLine(r, 0, Width, 0);
+                    gp.AddLine(Width, 0, Width, Height);
+                    gp.AddLine(Width, Height, r, Height);
+                    gp.AddArc(0, Height - r * 2, r * 2, r * 2, 90, 90);
+                    gp.CloseFigure();
+                    using var bb = new SolidBrush(BackColor);
+                    g.FillPath(bb, gp);
+                }
+                Kresli(g);
+            }
+            IntPtr scr = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(scr), hb = bmp.GetHbitmap(Color.FromArgb(0)), old = SelectObject(mem, hb);
+            try
+            {
+                var sz = new SZ(Width, Height); var src = new PT(0, 0);
+                var bl = new BLEND { op = 0, flags = 0, alpha = 255, fmt = 1 };
+                UpdateLayeredWindow(Handle, scr, IntPtr.Zero, ref sz, mem, ref src, 0, ref bl, 2);
+            }
+            finally { SelectObject(mem, old); DeleteObject(hb); DeleteDC(mem); ReleaseDC(IntPtr.Zero, scr); }
+        }
+        catch (Exception e) { Program.Log("lista " + e.Message); }
     }
 
     public void Nastav(string stav, int ms)
@@ -57,7 +98,7 @@ public class Lista : Form
         if (c == bodka && ms == zmeskane) return;
         bodka = c; zmeskane = ms;
         tip.SetToolTip(this, "CC Petomar · " + (stav == "" ? "" : stav) + (ms > 0 ? " · zmeškané: " + ms : "") + " – klik = otvoriť");
-        Invalidate();
+        Vykresli();
     }
 
     public void Umiestni(Rectangle wa, bool mimo)
@@ -66,10 +107,8 @@ public class Lista : Form
         Left = mimo ? wa.Right : wa.Right - Width;
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    void Kresli(Graphics g)
     {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
         int u = LogicalToDeviceUnits(1), w = Width;
         using (var p = new Pen(Color.FromArgb(43, 191, 193), 2 * u)) g.DrawLine(p, u, LogicalToDeviceUnits(10), u, Height - LogicalToDeviceUnits(10));
         int y = LogicalToDeviceUnits(8), ic = LogicalToDeviceUnits(22);
@@ -84,7 +123,7 @@ public class Lista : Form
             var rc = new Rectangle((w - bw) / 2, y, bw, bh);
             using (var b = new SolidBrush(Color.FromArgb(248, 113, 113))) g.FillEllipse(b, rc);
             using var f = new Font("Segoe UI", 7.5f, FontStyle.Bold);
-            TextRenderer.DrawText(g, zmeskane > 99 ? "99" : zmeskane.ToString(), f, rc, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString(zmeskane > 99 ? "99" : zmeskane.ToString(), f, Brushes.White, rc, sf);
         }
         // malé logo Petomar – otočené zdola nahor
         int lh = LogicalToDeviceUnits(100), lt = LogicalToDeviceUnits(100);
@@ -100,6 +139,6 @@ public class Lista : Form
             g.Restore(st);
         }
         using var f2 = new Font("Segoe UI", 12f, FontStyle.Bold);
-        TextRenderer.DrawText(g, "‹", f2, new Rectangle(0, Height - LogicalToDeviceUnits(32), w, LogicalToDeviceUnits(26)), Color.FromArgb(43, 191, 193), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) using (var sb = new SolidBrush(Color.FromArgb(43, 191, 193))) g.DrawString("‹", f2, sb, new RectangleF(0, Height - LogicalToDeviceUnits(32), w, LogicalToDeviceUnits(26)), sf);
     }
 }
