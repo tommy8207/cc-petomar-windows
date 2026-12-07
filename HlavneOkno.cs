@@ -50,6 +50,7 @@ public class HlavneOkno : Form
         Controls.Add(wv);
 
         lista.Klik = () => DoPasu(false);
+        lista.Presun = () => { if (sprPanel.Visible) sprPanel.Umiestni(lista.Bounds, WA); };
         sprPanel.Otvor = () => DoPasu(false);
 
         // ikona pri hodinách

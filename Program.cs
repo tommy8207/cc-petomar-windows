@@ -11,7 +11,7 @@ namespace CCPetomar;
 static class Program
 {
     // ZVÝŠIŤ PRI KAŽDEJ NOVEJ VERZII PROGRAMU (podľa nej sa volá súbor cc-petomar-win-vN.exe)
-    public const int VERZIA = 19;
+    public const int VERZIA = 20;
     public const string NAZOV = "CC Petomar";
 
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -221,6 +221,7 @@ public class Nastavenia
     public string Monitor { get; set; } = "";
     public bool Mobil { get; set; }
     public bool TipLista { get; set; }
+    public double ListaY { get; set; } = -1;   // v20: poloha lišty na okraji (0 = hore, 1 = dole, -1 = stred)
 
     static string Cesta => Path.Combine(Program.Data, "nastavenia.json");
     public static Nastavenia Nacitaj()
